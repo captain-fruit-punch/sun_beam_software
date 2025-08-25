@@ -150,7 +150,7 @@ def simulate_data_with_animation():
             for z in np.linspace(-90, 90, 20):
                 test_params = params.copy()
                 test_params['angle_command'] = z * np.pi / 180
-                _, state_information_optimized = WindTurbineBlade.step(state.copy(), dt, test_params, simulate_motor=False)
+                _, state_information_optimized = WindTurbineBlade.step(state.copy(), test_params, dt, simulate_motor=False)
                 new_value = state_information_optimized['T']
                 if new_value > best_value:
                     best_value = new_value
@@ -158,11 +158,8 @@ def simulate_data_with_animation():
             corrected_angle_command = best_angle_command
             
         params['angle_command'] = corrected_angle_command
-        # Use RK4 for higher accuracy
-        params['integrator'] = 'rk4'
-        params['motor_params']['integrator'] = 'rk4'
         
-        state, state_information = WindTurbineBlade.step(state.copy(), dt, params, simulate_motor=True)
+        state, state_information = WindTurbineBlade.step(state.copy(), params, dt, simulate_motor=True)
         # Add derived fields to state_information before copying to arrays
         state_information['angle_command'] = params['angle_command'] * 180 / np.pi
         state_info_array = WindTurbineBlade.copy_state_info_to_array(state_information, state_info_array)

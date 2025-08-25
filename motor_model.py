@@ -85,18 +85,8 @@ class MotorModel:
             return output_tau * np.sign(tau)
         
         return motor_torque_speed
-    
-    def _derivatives(state, params):
-        """Compute time-derivatives for motor state for ODE integration.
 
-        Args:
-            state: dict with keys 'theta', 'omega', 'error_i'
-            params: dict with keys 'target_theta', 'torque_speed', 'inertia', 'P', 'D', 'I'
-
-        Returns:
-            derivs: dict with keys 'theta_dot', 'omega_dot', 'error_i_dot'
-            aux: dict with useful intermediate values like error_p, error_v, tau_out, alpha, target_omega
-        """
+    def evaluate_next_state(state, params, dt):
         error_p = params['target_theta'] - state['theta']
         target_omega = params['P'] * error_p
         error_v = target_omega - state['omega']
@@ -105,87 +95,24 @@ class MotorModel:
         # viscous damping
         damping_tau = params['c'] * state['omega'] * -1
         # Apply torque-speed saturation/limits
-        tau_out = params['torque_speed'](state['omega'], control_tau + damping_tau) + damping_tau
+        tau_out = params['torque_speed'](state['omega'], control_tau) + damping_tau
         alpha = tau_out / params['inertia']
-        theta_dot = state['omega']
-        omega_dot = alpha
-        error_i_dot = error_v
-        derivs = {
-            'theta_dot': theta_dot,
-            'omega_dot': omega_dot,
-            'error_i_dot': error_i_dot,
-        }
-        aux = {
-            'error_p': error_p,
-            'error_v': error_v,
-            'tau_out': tau_out,
-            'alpha': alpha,
-            'target_omega': target_omega,
-        }
-        return derivs, aux
-
-    def _step_euler(state, params, dt):
-        derivs, aux = MotorModel._derivatives(state, params)
-        theta = state['theta'] + derivs['theta_dot'] * dt
-        omega = state['omega'] + derivs['omega_dot'] * dt
-        error_i = state['error_i'] + derivs['error_i_dot'] * dt
-        new_state = MotorModel.make_state(theta, omega, error_i)
-        # Recompute aux for new state to report consistent info at end of step
-        _, aux_final = MotorModel._derivatives(new_state, params)
-        new_state_info = MotorModel.make_state_info(
-            params['time'], theta, omega, aux_final['alpha'], aux_final['error_p'], aux_final['error_v'], error_i, aux_final['tau_out'], aux_final['target_omega']
-        )
-        return new_state, new_state_info
-
-    def _step_rk4(state, params, dt):
-        # k1
-        k1, aux1 = MotorModel._derivatives(state, params)
-        s2 = {
-            'theta': state['theta'] + 0.5 * dt * k1['theta_dot'],
-            'omega': state['omega'] + 0.5 * dt * k1['omega_dot'],
-            'error_i': state['error_i'] + 0.5 * dt * k1['error_i_dot'],
-        }
-        # k2
-        k2, _ = MotorModel._derivatives(s2, params)
-        s3 = {
-            'theta': state['theta'] + 0.5 * dt * k2['theta_dot'],
-            'omega': state['omega'] + 0.5 * dt * k2['omega_dot'],
-            'error_i': state['error_i'] + 0.5 * dt * k2['error_i_dot'],
-        }
-        # k3
-        k3, _ = MotorModel._derivatives(s3, params)
-        s4 = {
-            'theta': state['theta'] + dt * k3['theta_dot'],
-            'omega': state['omega'] + dt * k3['omega_dot'],
-            'error_i': state['error_i'] + dt * k3['error_i_dot'],
-        }
-        # k4
-        k4, _ = MotorModel._derivatives(s4, params)
-
-        theta = state['theta'] + (dt / 6.0) * (
-            k1['theta_dot'] + 2 * k2['theta_dot'] + 2 * k3['theta_dot'] + k4['theta_dot']
-        )
-        omega = state['omega'] + (dt / 6.0) * (
-            k1['omega_dot'] + 2 * k2['omega_dot'] + 2 * k3['omega_dot'] + k4['omega_dot']
-        )
-        error_i = state['error_i'] + (dt / 6.0) * (
-            k1['error_i_dot'] + 2 * k2['error_i_dot'] + 2 * k3['error_i_dot'] + k4['error_i_dot']
-        )
-
-        new_state = MotorModel.make_state(theta, omega, error_i)
-        # Compute info with final state
-        _, aux_final = MotorModel._derivatives(new_state, params)
-        new_state_info = MotorModel.make_state_info(
-            params['time'], theta, omega, aux_final['alpha'], aux_final['error_p'], aux_final['error_v'], error_i, aux_final['tau_out'], aux_final['target_omega']
-        )
+        
+        new_omega = state['omega'] + alpha * dt
+        new_theta = state['theta'] + new_omega * dt
+        new_error_i = state['error_i'] + error_v * dt
+        new_state = MotorModel.make_state(new_theta, new_omega, new_error_i)
+        new_state_info = MotorModel.make_state_info(params['time'], new_theta, new_omega, alpha, error_p, error_v, new_error_i, tau_out, target_omega)
         return new_state, new_state_info
 
     def step(state, params, dt):
-        integrator = params.get('integrator', 'euler')
-        if integrator == 'rk4':
-            return MotorModel._step_rk4(state, params, dt)
-        else:
-            return MotorModel._step_euler(state, params, dt)
+        eval_k1 = MotorModel.evaluate_next_state(state, params, dt)
+        k1 = eval_k1['omega']
+        next_state = MotorModel.make_state()
+        eval_k2 = 
+        
+        
+        return new_state, new_state_info
     
     
 def test_motor_model(params, state, time_step, simulation_length):
@@ -396,7 +323,7 @@ def test_motor_model_and_plot():
     max_rpm = 1000 * 2 * np.pi / 60
     max_torque = 0.10
     torque_speed_function = MotorModel.make_motor_torque_speed(max_rpm, max_torque)
-    params = MotorModel.make_params(0, 2, MotorModel.make_motor_torque_speed(max_rpm, max_torque), 0.0001, 0, 13.599999999999987, 0.04, 0.0)
+    params = MotorModel.make_params(0, 2, torque_speed_function, 0.01, 0, 13.599999999999987, 0.04, 0.0)
     
     import matplotlib.pyplot as plt
     import time
@@ -447,4 +374,5 @@ def test_motor_model_and_plot():
     plt.show()
 
 if __name__ == "__main__":
-    dual_resolution_optimize(MotorModel.make_motor_torque_speed(1000 * 2 * np.pi / 60, 1), 0.00001, 2)
+    test_motor_model_and_plot()
+    # dual_resolution_optimize(MotorModel.make_motor_torque_speed(1000 * 2 * np.pi / 60, 1), 0.00001, 2)

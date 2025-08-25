@@ -136,90 +136,67 @@ class WindTurbineBlade:
         }
 
     @staticmethod
-    def step(state, dt, params, simulate_motor=True):
-        """
-        Single simulation step that takes current state and returns next state.
-        
-        Args:
-            state: dict containing current state variables
-                - A: pivot point position
-                - B: blade tip position  
-                - omega: angular velocity vector
-                - motor_state: motor state
-            dt: time step
-            params: dict containing simulation parameters
-                - V_inf: freestream velocity
-                - rho_inf: air density
-                - c_len: chord length
-                - area: blade area
-                - inertia: moment of inertia
-                - angle_command: angle of attack command
-                - motor_params: motor parameters
-        
-        Returns:
-            tuple: (new_state, state_information)
-        """
-        def aero_from_theta_omega(theta, omega_z, angle_from_r_local):
-            # Geometry
-            r_vec = state['B'] - state['A']
-            radius = np.linalg.norm(r_vec)
-            r = np.array([radius * np.cos(theta), radius * np.sin(theta), 0.0])
-            # Kinematics
-            omega_vec = np.array([0.0, 0.0, omega_z])
-            V = - np.cross(omega_vec, r)
-            V_rel = V + params['V_inf']
-            # Avoid zero div
-            if np.linalg.norm(V_rel) == 0.0:
-                V_rel_safe = np.array([1e-8, 1e-8, 1e-8])
-            else:
-                V_rel_safe = V_rel
-            # Dynamic pressure
-            q_inf = 0.5 * params['rho_inf'] * np.linalg.norm(V_rel_safe) ** 2
-            # Chord and AoA
-            perpendicular_to_r = WindTurbineBlade.calc_rotate_vector(r, 90 * np.pi / 180)
-            perpendicular_to_r = perpendicular_to_r / np.linalg.norm(perpendicular_to_r) * params['c_len']
-            c = WindTurbineBlade.calc_rotate_vector(perpendicular_to_r, angle_from_r_local)
-            aoa = WindTurbineBlade.calc_angle_between_vectors(V_rel_safe, -c)
-            if aoa > np.pi / 2:
-                aoa = np.pi - aoa
-            # Coefficients
-            C_l = WindTurbineBlade.get_lift_coefficient(aoa)
-            C_d = WindTurbineBlade.get_drag_coefficient(aoa)
-            # Forces
-            lift_direction = np.array([
-                np.cos(-90 * np.pi / 180) * V_rel_safe[0] - np.sin(-90 * np.pi / 180) * V_rel_safe[1],
-                np.sin(-90 * np.pi / 180) * V_rel_safe[0] + np.cos(-90 * np.pi / 180) * V_rel_safe[1], 
-                0.0
-            ])
-            L = C_l * q_inf * params['area'] * (lift_direction / np.linalg.norm(lift_direction))
-            D = C_d * q_inf * params['area'] * (V_rel_safe / np.linalg.norm(V_rel_safe))
-            E = L + D
-            R = np.dot(E, r) / (np.linalg.norm(r) ** 2) * r
-            F = E - R
-            T = np.cross(r, F)
-            alpha_vec = T / params['inertia']
-            return {
-                'r': r,
-                'c': c,
-                'V_rel': V_rel,
-                'V': V,
-                'C_l': C_l,
-                'C_d': C_d,
-                'T': T,
-                'L': L,
-                'D': D,
-                'E': E,
-                'R': R,
-                'F': F,
-                'aoa': aoa,
-                'alpha_vec': alpha_vec,
-            }
+    def step(state, params, dt, simulate_motor=True):
+        # Geometry
+        r_vec = state['B'] - state['A']
+        radius = np.linalg.norm(r_vec)
+        r = np.array([radius * np.cos(theta), radius * np.sin(theta), 0.0])
+        # Kinematics
+        omega_vec = np.array([0.0, 0.0, omega_z])
+        V = - np.cross(omega_vec, r)
+        V_rel = V + params['V_inf']
+        # Avoid zero div
+        if np.linalg.norm(V_rel) == 0.0:
+            V_rel_safe = np.array([1e-8, 1e-8, 1e-8])
+        else:
+            V_rel_safe = V_rel
+        # Dynamic pressure
+        q_inf = 0.5 * params['rho_inf'] * np.linalg.norm(V_rel_safe) ** 2
+        # Chord and AoA
+        perpendicular_to_r = WindTurbineBlade.calc_rotate_vector(r, 90 * np.pi / 180)
+        perpendicular_to_r = perpendicular_to_r / np.linalg.norm(perpendicular_to_r) * params['c_len']
+        c = WindTurbineBlade.calc_rotate_vector(perpendicular_to_r, angle_from_r_local)
+        aoa = WindTurbineBlade.calc_angle_between_vectors(V_rel_safe, -c)
+        if aoa > np.pi / 2:
+            aoa = np.pi - aoa
+        # Coefficients
+        C_l = WindTurbineBlade.get_lift_coefficient(aoa)
+        C_d = WindTurbineBlade.get_drag_coefficient(aoa)
+        # Forces
+        lift_direction = np.array([
+            np.cos(-90 * np.pi / 180) * V_rel_safe[0] - np.sin(-90 * np.pi / 180) * V_rel_safe[1],
+            np.sin(-90 * np.pi / 180) * V_rel_safe[0] + np.cos(-90 * np.pi / 180) * V_rel_safe[1], 
+            0.0
+        ])
+        L = C_l * q_inf * params['area'] * (lift_direction / np.linalg.norm(lift_direction))
+        D = C_d * q_inf * params['area'] * (V_rel_safe / np.linalg.norm(V_rel_safe))
+        E = L + D
+        R = np.dot(E, r) / (np.linalg.norm(r) ** 2) * r
+        F = E - R
+        T = np.cross(r, F)
+        alpha_vec = T / params['inertia']
+        return {
+            'r': r,
+            'c': c,
+            'V_rel': V_rel,
+            'V': V,
+            'C_l': C_l,
+            'C_d': C_d,
+            'T': T,
+            'L': L,
+            'D': D,
+            'E': E,
+            'R': R,
+            'F': F,
+            'aoa': aoa,
+            'alpha_vec': alpha_vec,
+        }
 
-        def f(theta, omega_z, angle_from_r_local):
-            aero = aero_from_theta_omega(theta, omega_z, angle_from_r_local)
-            theta_dot = omega_z
-            omega_dot = aero['alpha_vec'][2]
-            return theta_dot, omega_dot, aero
+
+        aero = aero_from_theta_omega(theta, omega_z, angle_from_r_local)
+        theta_dot = omega_z
+        omega_dot = aero['alpha_vec'][2]
+        return theta_dot, omega_dot, aero
 
         # Motor update (independent integrator handled in MotorModel)
         motor_state = state['motor_state']
@@ -235,50 +212,6 @@ class WindTurbineBlade:
         r_current = state['B'] - state['A']
         theta0 = np.arctan2(r_current[1], r_current[0])
         omega0 = state['omega'][2]
-
-        # Integrate blade dynamics
-        integrator = params.get('integrator', 'euler')
-        if integrator == 'rk4':
-            k1_theta, k1_omega, aero1 = f(theta0, omega0, angle_from_r)
-            k2_theta, k2_omega, _ = f(theta0 + 0.5 * dt * k1_theta, omega0 + 0.5 * dt * k1_omega, angle_from_r)
-            k3_theta, k3_omega, _ = f(theta0 + 0.5 * dt * k2_theta, omega0 + 0.5 * dt * k2_omega, angle_from_r)
-            k4_theta, k4_omega, aero4 = f(theta0 + dt * k3_theta, omega0 + dt * k3_omega, angle_from_r)
-            theta_new = theta0 + (dt / 6.0) * (k1_theta + 2 * k2_theta + 2 * k3_theta + k4_theta)
-            omega_new = omega0 + (dt / 6.0) * (k1_omega + 2 * k2_omega + 2 * k3_omega + k4_omega)
-            # Use final-stage aero for reporting
-            aero_final = aero4
-            alpha_vec = aero_final['alpha_vec']
-            T = aero_final['T']
-            r = aero_final['r']
-            c = aero_final['c']
-            V_rel = aero_final['V_rel']
-            V = aero_final['V']
-            C_l = aero_final['C_l']
-            C_d = aero_final['C_d']
-            L = aero_final['L']
-            D = aero_final['D']
-            E = aero_final['E']
-            R = aero_final['R']
-            F = aero_final['F']
-            aoa = aero_final['aoa']
-        else:
-            k1_theta, k1_omega, aero1 = f(theta0, omega0, angle_from_r)
-            theta_new = theta0 + dt * k1_theta
-            omega_new = omega0 + dt * k1_omega
-            alpha_vec = aero1['alpha_vec']
-            T = aero1['T']
-            r = aero1['r']
-            c = aero1['c']
-            V_rel = aero1['V_rel']
-            V = aero1['V']
-            C_l = aero1['C_l']
-            C_d = aero1['C_d']
-            L = aero1['L']
-            D = aero1['D']
-            E = aero1['E']
-            R = aero1['R']
-            F = aero1['F']
-            aoa = aero1['aoa']
 
         # Construct new state
         radius = np.linalg.norm(state['B'] - state['A'])
