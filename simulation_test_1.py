@@ -109,7 +109,7 @@ def simulate_data_with_animation():
         V_inf=np.array([4.4, 0.0, 0.0]),
         rho_inf=1.2,
         c_len=0.1,
-        area=0.1 * 0.1,  # c_len * 0.1
+        area=0.1 * 0.9,  # c_len * 0.1
         inertia=np.array([0.1, 0.1, 0.01]),
         angle_command=3 * np.pi / 180,  # 1 degree in radians
         motor_params=motor_params
@@ -118,7 +118,7 @@ def simulate_data_with_animation():
     state_info_array = {}
     motor_state_info_array = {}
     
-    dt = 0.01
+    dt = 0.001
     seconds = 40
     steps = int(seconds / dt)
     
@@ -162,7 +162,7 @@ def simulate_data_with_animation():
         params['integrator'] = 'rk4'
         params['motor_params']['integrator'] = 'rk4'
         
-        state, state_information = WindTurbineBlade.step(state.copy(), dt, params, simulate_motor=True)
+        state, state_information = WindTurbineBlade.step(state.copy(), dt, params, simulate_motor=False)
         # Add derived fields to state_information before copying to arrays
         state_information['angle_command'] = params['angle_command'] * 180 / np.pi
         state_info_array = WindTurbineBlade.copy_state_info_to_array(state_information, state_info_array)
